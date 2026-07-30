@@ -1,0 +1,61 @@
+name: HoneyLiveTv JioTV+ API — Zio M3U Sync
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+jobs:
+  jiotvplus-api-fetch:
+    name: Fetch JioTV+ API & Export Zio.m3u
+    runs-on: ubuntu-latest
+
+    env:
+      JTVP_API_ENDPOINT: ${{ secrets.JTVP_API_ENDPOINT }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate JioTV+ API Endpoint
+        id: validate_api
+        run: |
+          if [ -z "$JTVP_API_ENDPOINT" ]; then
+            echo "::error::JTVP_API_ENDPOINT secret is not set!"
+            exit 1
+          fi
+          echo "Hitting jtv plus api."
+
+      - name: Call JioTV+ API & Fetch M3U Playlist
+        id: jtvp_fetch
+        run: |
+          echo "📡 Connecting to JioTV+ API..."
+
+          HTTP_STATUS=$(curl -o jtvp_response.tmp -w "%{http_code}" \
+            --max-time 30 \
+            --retry 3 \
+            --retry-delay 5 \
+            --silent \
+            --show-error \
+            "$JTVP_API_ENDPOINT")
+
+          echo "JTVP_HTTP_STATUS=$HTTP_STATUS" >> $GITHUB_ENV
+
+          if [ "$HTTP_STATUS" -eq 200 ]; then
+            CONTENT=$(cat jtvp_response.tmp)
+            if [ -z "$CONTENT" ]; then
+              echo "JTVP_API_SUCCESS=false" >> $GITHUB_ENV
+            else
+              echo "JTVP_API_SUCCESS=true" >> $GITHUB_ENV
+            fi
+          else
+            echo "JTVP_API_SUCCESS=false" >> $GITHUB_ENV
+          fi
+
+      - name: JioTV+ API Sync Summary
+        run: |
+          echo "=============================="
+          echo "  HoneyLiveTv JioTV+ API Sync Report"
+          echo "=============================="
